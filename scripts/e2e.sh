@@ -10,6 +10,12 @@
 # `openai-fake-provider` command or through OPENAI_FAKE_PROVIDER, the path to
 # its openai_fake_provider.py.
 #
+# OpenCode installs @opencode-ai/plugin into each config directory (the
+# global one and OPENCODE_CONFIG_DIR) before it loads any plugin. To skip
+# those installs, set E2E_CONFIG_DEPS to a directory where npm installed
+# @opencode-ai/plugin at OpenCode's version; its contents are copied into both
+# config directories. The CI image sets it.
+#
 # The fake model answers a line `CALL <tool> <json>` in the prompt with that
 # tool call, which is how the parent is made to call `task`.
 
@@ -77,7 +83,11 @@ wait_for() { # url
 # A config directory with this plugin as its only plugin, and a subtask
 # command to check that commands still reach the built-in unchanged.
 mkdir -p "$tmp/config/plugins" "$tmp/config/command" "$tmp/work" "$tmp/dump" "$tmp/xdg"/{config,data,state,cache}
+mkdir -p "$tmp/xdg/config/opencode"
 ln -s "$repo/src/task-model-plugin.ts" "$tmp/config/plugins/task-model.ts"
+if [[ -n ${E2E_CONFIG_DEPS:-} ]]; then
+	for dir in "$tmp/config" "$tmp/xdg/config/opencode"; do cp -R "$E2E_CONFIG_DEPS/." "$dir"; done
+fi
 cat >"$tmp/config/command/sub.md" <<'EOF'
 ---
 description: subtask command
