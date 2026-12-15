@@ -18,9 +18,19 @@ set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/task-model-e2e.XXXXXX")
 pids=()
+show_logs() { # the end of each log, so a failed CI run shows what happened
+	local log
+	for log in "$tmp/fake.log" "$tmp/server.log"; do
+		[[ -f $log ]] || continue
+		echo "--- last 200 lines of ${log##*/} ---" >&2
+		tail -n 200 "$log" >&2
+	done
+}
 cleanup() {
+	local status=$?
 	for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
 	wait 2>/dev/null || true
+	if ((status)); then show_logs; fi
 	if [[ ${KEEP:-} == 1 ]]; then echo "kept $tmp"; else rm -rf "$tmp"; fi
 }
 trap cleanup EXIT
@@ -52,11 +62,15 @@ check() { # description, then a command that must succeed; its output is dropped
 }
 
 wait_for() { # url
+	local start=$SECONDS
 	for _ in $(seq 150); do
-		curl -sf --max-time 5 -o /dev/null "$1" && return 0
+		if curl -sf --max-time 5 -o /dev/null "$1"; then
+			echo "e2e: $1 came up after $((SECONDS - start))s"
+			return 0
+		fi
 		sleep 0.2
 	done
-	echo "e2e: $1 did not come up" >&2
+	echo "e2e: $1 did not come up after $((SECONDS - start))s" >&2
 	return 1
 }
 
